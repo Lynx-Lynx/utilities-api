@@ -1,6 +1,8 @@
 import express from 'express';
 import AuthMiddleware from '../middleware/auth.middleware.js';
 import utilityController from '../controllers/utility.controller.js';
+import { validate } from '../middleware/validate.middleware.js';
+import { tariffsSchema } from '../validators/utility.validators.js';
 
 class UtilityRoutes {
 	public readonly router = express.Router();
@@ -12,7 +14,9 @@ class UtilityRoutes {
 
 	private initializeRoutes(): void {
 		this.router.get('/', utilityController.getAllUtilities);
+		this.router.get('/latest', utilityController.getLatestRecord);
 		this.router.post('/', utilityController.createUtility);
+		this.router.post('/tariffs', validate(tariffsSchema), utilityController.setTariffs);
 	}
 }
 

@@ -3,24 +3,25 @@ import mongoose from 'mongoose';
 const UtilitySchema = new mongoose.Schema(
   {
     billingPeriod: {
-      type: Date,
+      type: String,
       required: true,
       unique: true,
+      match: /^\d{4}-\d{2}$/,
     },
     metrics: {
       water: {
-        consumption: { type: Number, required: true },
-        registered: { type: Number, required: true },
-        paid: { type: Number, required: true },
+        consumption: { type: Number },
+        registered: { type: Number },
+        paid: { type: Number },
       },
       electricity: {
-        consumption: { type: Number, required: true },
-        registered: { type: Number, required: true },
+        consumption: { type: Number },
+        registered: { type: Number },
+        paid: { type: Number },
       },
-      paid: { type: Number, required: true },
-      heating: { paid: { type: Number, required: true } },
-      security: { paid: { type: Number, required: true } },
-      service: { paid: { type: Number, required: true } },
+      heating: { paid: { type: Number } },
+      security: { paid: { type: Number } },
+      service: { paid: { type: Number } },
     },
     tariffs: {
       water: { type: Number, required: true },
@@ -40,15 +41,19 @@ const UtilitySchema = new mongoose.Schema(
   },
 );
 
+UtilitySchema.pre('save', async function () {
+  const m = this.metrics;
+  this.totalPaid = Number(
+    (
+      (m?.water?.paid ?? 0) +
+      (m?.electricity?.paid ?? 0) +
+      (m?.heating?.paid ?? 0) +
+      (m?.security?.paid ?? 0) +
+      (m?.service?.paid ?? 0)
+    ).toFixed(2),
+  );
+});
+
 UtilitySchema.index({ billingPeriod: -1 });
-
-// UtilitySchema.pre('save', function(next) {
-//   const m = this.metrics;
-//   const sum = ['water', 'electricity', 'heating', 'security', 'service']
-//     .reduce((acc, key) => acc + parseFloat(m[key]?.paid || 0), 0);
-
-//   this.totalPaid = Number.fromString(sum.toFixed(2));
-//   next();
-// });
 
 export default mongoose.model('Utilities', UtilitySchema);

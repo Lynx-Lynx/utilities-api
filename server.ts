@@ -24,7 +24,17 @@ class App {
   }
 
   private initializeMiddleware(): void {
-    this.app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:4200', credentials: true }));
+    const corsOrigin = process.env.CORS_ORIGIN || process.env.UI_HOST || 'http://localhost:4200';
+    const corsOptions = {
+      origin: corsOrigin,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
+      preflightContinue: false,
+    };
+
+    this.app.use(cors(corsOptions));
+    this.app.options(/(.*)/,  cors(corsOptions));
     this.app.use(session({
       secret: process.env.SESSION_SECRET || 'default_secret',
       resave: false,
@@ -39,7 +49,7 @@ class App {
   }
 
   private initializeRoutes(): void {
-    this.app.use('/auth/google', authRouter);
+    this.app.use('/auth', authRouter);
     this.app.use('/api/me', userRoute);
     this.app.use('/api/utilities', utilitiesRouter);
   }

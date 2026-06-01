@@ -73,6 +73,19 @@ class AuthController {
       res.status(401).send('Authentication failed');
     }
   };
+
+  public logout = (req: Request, res: Response): void => {
+    req.session.destroy((error) => {
+      if (error) {
+        console.error('Error destroying session:', error);
+        res.status(500).json({ message: 'Logout failed' });
+        return;
+      }
+
+      res.clearCookie('connect.sid');
+      res.sendStatus(204);
+    });
+  };
 }
 
 export default new AuthController();
