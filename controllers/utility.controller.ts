@@ -24,7 +24,7 @@ class UtilityController {
       if (resolution === 'create') {
         const entry = new UtilityModel({
           ...latest,
-          billingPeriod: now.toPlainYearMonth().toString(),
+          billingPeriod: now.subtract({ months: 1 }).toPlainYearMonth().toString(),
           metrics,
           status: 'paid',
         });
