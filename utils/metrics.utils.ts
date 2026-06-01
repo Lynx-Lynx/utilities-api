@@ -7,7 +7,7 @@ import type {
   UtilityRecord,
 } from '../types/utility.types.js';
 
-const toFixedTwoDecimals = (num: number): number => +num.toFixed(2);
+const toFixedDecimals = (num: number, type: string): number => +num.toFixed(type === 'water' ? 3 : 2);
 
 export function calculateMeterMetric(
   currentReading: number,
@@ -15,11 +15,11 @@ export function calculateMeterMetric(
   type: 'water' | 'electricity',
 ): MeterMetric {
   const prevReading = prev.metrics[type].registered;
-  const consumption = currentReading - prevReading;
+  const consumption = toFixedDecimals(currentReading - prevReading, type);
   return {
     consumption,
     registered: currentReading,
-    paid: toFixedTwoDecimals(consumption * prev.tariffs[type]),
+    paid: toFixedDecimals(consumption * prev.tariffs[type], 'currency'),
   };
 }
 
