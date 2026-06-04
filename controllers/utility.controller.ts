@@ -55,7 +55,7 @@ class UtilityController {
       const [latest] = await UtilityModel.aggregate([
         { $sort: { billingPeriod: -1 } },
         { $limit: 1 },
-        { $project: { billingPeriod: 1, tariffs: 1, status: 1, _id: 0 } },
+        { $project: { billingPeriod: 1, tariffs: 1, status: 1, totalPaid: 1, _id: 0 } },
       ]);
       res.status(200).json(latest);
     } catch (error: unknown) {
