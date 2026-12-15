@@ -1,8 +1,21 @@
 import type { Request, Response } from 'express';
+import type { AnyBulkWriteOperation } from 'mongoose';
+import mongoose from 'mongoose';
 import { Temporal } from '@js-temporal/polyfill';
 import UtilityModel from '../models/utilities.model.js';
-import { buildMetrics, resolveBillingPeriod } from '../utils/metrics.utils.js';
-import type { MeterReadings, Tariffs, UtilityRecord } from '../types/utility.types.js';
+import {
+  applyEdit,
+  buildMetrics,
+  calculateTotalPaid,
+  findReadingErrors,
+  recalculateNext,
+  resolveBillingPeriod,
+  sameMetrics,
+} from '../utils/metrics.utils.js';
+import type { MeterReadings, Tariffs, UtilityRecord, UtilityUpdate } from '../types/utility.types.js';
+
+const sameTariffs = (a: Tariffs, b: Tariffs): boolean =>
+  a.water === b.water && a.electricity === b.electricity && a.security === b.security && a.service === b.service;
 
 class UtilityController {
   public async createUtility(req: Request, res: Response): Promise<void> {
@@ -58,6 +71,120 @@ class UtilityController {
         { $project: { billingPeriod: 1, tariffs: 1, status: 1, totalPaid: 1, _id: 0 } },
       ]);
       res.status(200).json(latest);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      res.status(500).json({ error: message });
+    }
+  }
+
+  public async getUtilityById(req: Request<{ id: string }>, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const record = mongoose.isObjectIdOrHexString(id) ? await UtilityModel.findById(id) : null;
+
+      if (!record) {
+        res.status(404).json({ error: 'Record not found' });
+        return;
+      }
+
+      res.status(200).json(record);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      res.status(500).json({ error: message });
+    }
+  }
+
+  /**
+   * Edits one month's readings, heating and tariffs. See applyEdit for what gets recalculated;
+   * a changed reading also updates the following month, whose consumption depends on it.
+   */
+  public async updateUtility(req: Request<{ id: string }>, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const body = req.body as UtilityUpdate;
+      const edit: UtilityUpdate = {
+        water: body.water,
+        electricity: body.electricity,
+        heating: body.heating,
+        tariffs: {
+          water: body.tariffs.water,
+          electricity: body.tariffs.electricity,
+          security: body.tariffs.security,
+          service: body.tariffs.service,
+        },
+      };
+
+      const record = mongoose.isObjectIdOrHexString(id)
+        ? await UtilityModel.findById(id).lean<UtilityRecord>()
+        : null;
+
+      if (!record) {
+        res.status(404).json({ error: 'Record not found' });
+        return;
+      }
+
+      if (!record.metrics?.water || !record.metrics?.electricity) {
+        res.status(409).json({ error: 'This month has no readings yet. Register them on the Current tab.' });
+        return;
+      }
+
+      const [previous, next] = await Promise.all([
+        UtilityModel.findOne({ billingPeriod: { $lt: record.billingPeriod } })
+          .sort({ billingPeriod: -1 })
+          .lean<UtilityRecord>(),
+        UtilityModel.findOne({ billingPeriod: { $gt: record.billingPeriod } })
+          .sort({ billingPeriod: 1 })
+          .lean<UtilityRecord>(),
+      ]);
+
+      const errors = findReadingErrors(edit, previous, next);
+      if (errors.length) {
+        res.status(422).json({ errors });
+        return;
+      }
+
+      const metrics = applyEdit(record, edit, previous);
+      const metricsChanged = !sameMetrics(metrics, record.metrics);
+      const tariffsChanged = !sameTariffs(edit.tariffs, record.tariffs);
+
+      if (metricsChanged || tariffsChanged) {
+        const updatedAt = Temporal.Now.instant().toString();
+        const operations: AnyBulkWriteOperation[] = [
+          {
+            updateOne: {
+              filter: { _id: record._id },
+              update: {
+                $set: {
+                  metrics,
+                  tariffs: edit.tariffs,
+                  ...(metricsChanged && { totalPaid: calculateTotalPaid(metrics) }),
+                  'metadata.updatedAt': updatedAt,
+                },
+              },
+            },
+          },
+        ];
+
+        const nextMetrics = next?.metrics ? recalculateNext(next, record.metrics, metrics) : null;
+        if (next && nextMetrics) {
+          operations.push({
+            updateOne: {
+              filter: { _id: next._id },
+              update: {
+                $set: {
+                  metrics: nextMetrics,
+                  totalPaid: calculateTotalPaid(nextMetrics),
+                  'metadata.updatedAt': updatedAt,
+                },
+              },
+            },
+          });
+        }
+
+        await UtilityModel.bulkWrite(operations, { ordered: true });
+      }
+
+      res.status(200).json(await UtilityModel.findById(id));
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       res.status(500).json({ error: message });

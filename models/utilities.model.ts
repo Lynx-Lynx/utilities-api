@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { calculateTotalPaid } from '../utils/metrics.utils.js';
 
 const UtilitySchema = new mongoose.Schema(
   {
@@ -42,16 +43,7 @@ const UtilitySchema = new mongoose.Schema(
 );
 
 UtilitySchema.pre('save', async function () {
-  const m = this.metrics;
-  this.totalPaid = Number(
-    (
-      (m?.water?.paid ?? 0) +
-      (m?.electricity?.paid ?? 0) +
-      (m?.heating?.paid ?? 0) +
-      (m?.security?.paid ?? 0) +
-      (m?.service?.paid ?? 0)
-    ).toFixed(2),
-  );
+  this.totalPaid = calculateTotalPaid(this.metrics);
 });
 
 UtilitySchema.index({ billingPeriod: -1 });
