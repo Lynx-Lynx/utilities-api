@@ -39,4 +39,11 @@ export interface MeterReadings {
   heating: number;
 }
 
+/** Body of PUT /api/utilities/:id: what the edit page sends for one month. */
+export interface UtilityUpdate extends MeterReadings {
+  tariffs: Tariffs;
+}
+
+export type MeterType = 'water' | 'electricity';
+
 export type BillingPeriodResolution = 'create' | 'update' | 'conflict';
